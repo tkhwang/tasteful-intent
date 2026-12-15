@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { mapRawMatchesToRenderedText } from "@/lib/markdownTextOffsets";
 import { readDocumentImage } from "@/lib/native";
@@ -15,7 +17,6 @@ import type { TextMatch } from "@/lib/textSearch";
 
 const NO_FIND_MATCHES: readonly TextMatch[] = [];
 const COPY_FEEDBACK_MS = 1500;
-const LINE_BREAK_HTML = /^<br\s*\/?>$/i;
 
 type MarkdownViewProps = {
   readonly body: string;
@@ -59,24 +60,29 @@ function isLocalImageSource(source: string): boolean {
   return !/^[a-z][a-z\d+.-]*:/i.test(source) && !source.startsWith("//");
 }
 
-// react-markdown shows raw HTML as literal text. A GFM table cell has no
-// Markdown line break, so only a bare <br> tag becomes a real one.
-function rehypeLineBreaks() {
+const CLOBBER_PREFIX = "user-content-";
+const REMARK_REHYPE_OPTIONS = { clobberPrefix: "" };
+
+// Sanitizing prefixes every id and name with `user-content-` so document HTML
+// cannot clobber window globals. Point in-document `#fragment` links at the
+// prefixed targets, as GitHub does, so footnotes and HTML anchors still jump.
+function rehypePrefixFragmentLinks() {
   return (tree: unknown) => {
     const visit = (node: PositionedNode) => {
-      const children = node.children ?? [];
-      for (const [index, child] of children.entries()) {
-        if (child.type === "raw" && LINE_BREAK_HTML.test(child.value ?? "")) {
-          children[index] = {
-            children: [],
-            properties: {},
-            tagName: "br",
-            type: "element",
-          };
-        } else {
-          visit(child);
-        }
+      const href = node.properties?.href;
+      if (
+        node.tagName === "a" &&
+        typeof href === "string" &&
+        href.length > 1 &&
+        href.startsWith("#") &&
+        !href.startsWith(`#${CLOBBER_PREFIX}`)
+      ) {
+        node.properties = {
+          ...node.properties,
+          href: `#${CLOBBER_PREFIX}${href.slice(1)}`,
+        };
       }
+      for (const child of node.children ?? []) visit(child);
     };
 
     visit(tree as PositionedNode);
@@ -345,11 +351,17 @@ export function MarkdownView({
       ) : null}
       <ReactMarkdown
         components={components}
+        // Raw HTML renders like GitHub: parsed, then sanitized with GitHub's
+        // allow-list before Find highlighting, so scripts, event handlers,
+        // and unsafe URLs never reach the webview.
         rehypePlugins={[
-          rehypeLineBreaks,
+          rehypeRaw,
+          rehypeSanitize,
+          rehypePrefixFragmentLinks,
           createFindHighlighter(body, findMatches, findActiveIndex),
         ]}
         remarkPlugins={[remarkGfm]}
+        remarkRehypeOptions={REMARK_REHYPE_OPTIONS}
       >
         {body}
       </ReactMarkdown>
