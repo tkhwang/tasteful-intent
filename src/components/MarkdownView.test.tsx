@@ -162,6 +162,20 @@ describe("MarkdownView raw HTML", () => {
     );
   });
 
+  it("keeps links to ids that already carry the user-content- prefix working", () => {
+    const { container } = renderBody(
+      '[Top](#user-content-top)\n\n<a id="user-content-top">anchor</a>',
+    );
+    const ids = [...container.querySelectorAll("[id]")].map((node) => node.id);
+    const target = container
+      .querySelector<HTMLAnchorElement>('a[href^="#"]')
+      ?.getAttribute("href")
+      ?.slice(1);
+
+    expect(target).toBeDefined();
+    expect(ids).toContain(target);
+  });
+
   it("highlights Find matches inside rendered HTML", () => {
     const body =
       '<p align="center"><a href="./README.md">English</a> | 한국어</p>';

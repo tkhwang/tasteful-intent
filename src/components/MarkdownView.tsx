@@ -64,8 +64,9 @@ const CLOBBER_PREFIX = "user-content-";
 const REMARK_REHYPE_OPTIONS = { clobberPrefix: "" };
 
 // Sanitizing prefixes every id and name with `user-content-` so document HTML
-// cannot clobber window globals. Point in-document `#fragment` links at the
-// prefixed targets, as GitHub does, so footnotes and HTML anchors still jump.
+// cannot clobber window globals, even ids that already start with it. Prefix
+// every in-document `#fragment` link the same way, as GitHub does, so
+// footnotes and HTML anchors still jump to their target.
 function rehypePrefixFragmentLinks() {
   return (tree: unknown) => {
     const visit = (node: PositionedNode) => {
@@ -74,8 +75,7 @@ function rehypePrefixFragmentLinks() {
         node.tagName === "a" &&
         typeof href === "string" &&
         href.length > 1 &&
-        href.startsWith("#") &&
-        !href.startsWith(`#${CLOBBER_PREFIX}`)
+        href.startsWith("#")
       ) {
         node.properties = {
           ...node.properties,
