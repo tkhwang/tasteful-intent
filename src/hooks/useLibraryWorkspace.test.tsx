@@ -847,6 +847,8 @@ describe("useLibraryWorkspace source preservation", () => {
     "---\n# 외부 도구가 쓴 헤더\ntitle: 설계 메모\ntags:\n  - 편집\nstatus:   draft\n---\n\n";
   const appDocument =
     "---\ncreated: 2026-08-05T00:00:00.000Z\nupdated: 2026-08-05T00:00:00.000Z\n---\n\n본문\n";
+  const compactAppDocument =
+    "---\ncreated: 2026-08-05T00:00:00.000Z\nupdated: 2026-08-05T00:00:00.000Z\n---\n본문\n";
   let disk: Map<string, string>;
 
   beforeEach(() => {
@@ -855,6 +857,7 @@ describe("useLibraryWorkspace source preservation", () => {
       ["external.md", `${externalHeader}# 설계\n\n본문\n`],
       ["plain.md", "# 문서"],
       ["app.md", appDocument],
+      ["compact.md", compactAppDocument],
     ]);
     native.scanLibrary.mockResolvedValue({
       folders: [],
@@ -948,6 +951,42 @@ describe("useLibraryWorkspace source preservation", () => {
     expect(native.saveDocument.mock.calls[1]?.[2]).toMatch(
       /^---\ncreated: 2026-08-05T00:00:00\.000Z\nupdated: [^\n]+\n---\n\n\n본문 2\n$/,
     );
+  });
+
+  it("keeps a typed leading blank line in the body across rename", async () => {
+    const result = await openInHuman("compact.md");
+    act(() => result.current.updateBody("\n본문\n"));
+
+    await act(async () => {
+      await result.current.renameActive("새 이름");
+    });
+
+    expect(result.current.activeDocument).toMatchObject({
+      path: "새 이름.md",
+      body: "\n본문\n",
+    });
+  });
+
+  it("keeps a typed leading blank line in the body across reload", async () => {
+    const result = await openInHuman("compact.md");
+    act(() => result.current.updateBody("\n본문\n"));
+
+    await act(async () => {
+      await expect(result.current.reloadCurrentDocument()).resolves.toBe(true);
+    });
+
+    expect(result.current.activeDocument?.body).toBe("\n본문\n");
+  });
+
+  it("reloads a document changed on disk from the new text", async () => {
+    const result = await openInHuman("compact.md");
+    disk.set("compact.md", `${compactAppDocument}추가\n`);
+
+    await act(async () => {
+      await expect(result.current.reloadCurrentDocument()).resolves.toBe(true);
+    });
+
+    expect(result.current.activeDocument?.body).toBe("본문\n추가\n");
   });
 
   it("saves a document without frontmatter as the edited body only", async () => {

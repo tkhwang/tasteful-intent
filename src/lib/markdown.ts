@@ -36,8 +36,10 @@ export type MarkdownDocument = {
   readonly source?: MarkdownSource;
 };
 
+// The separator is the closing line's ending plus at most one blank line, so
+// any further leading blank lines stay in the editable body.
 const FRONTMATTER_PATTERN =
-  /^---\r?\n([\s\S]*?)\r?\n---([ \t]*(?:\r?\n|$)(?:\r?\n)*)([\s\S]*)$/;
+  /^---\r?\n([\s\S]*?)\r?\n---([ \t]*(?:\r?\n|$)(?:\r?\n)?)([\s\S]*)$/;
 const UTC_ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function parseMarkdown(

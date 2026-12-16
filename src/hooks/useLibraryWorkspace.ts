@@ -633,11 +633,16 @@ export function useLibraryWorkspace(
         ) {
           return false;
         }
+        const parsed = parseMarkdown(payload.content);
+        // Unchanged on disk: keep the body/source boundary the editor holds,
+        // which a reparse of the same text could shift.
         const reloaded = toInternalDocument(
           current.root,
           payload.path,
           payload.mtimeMs,
-          parseMarkdown(payload.content),
+          payload.content === serializeMarkdown(latest)
+            ? { ...parsed, body: latest.body, source: latest.source }
+            : parsed,
           latest.mode,
         );
         const nextDocuments = new Map(documentsRef.current);
@@ -776,6 +781,10 @@ export function useLibraryWorkspace(
             parseMarkdown(payload.content),
             current.mode,
           ),
+          // The renamed file holds exactly the text just written; keep the
+          // body/source boundary instead of re-deriving it.
+          body: current.body,
+          source: current.source,
           saveStatus: "saved" as const,
         };
         replaceDocumentPath(

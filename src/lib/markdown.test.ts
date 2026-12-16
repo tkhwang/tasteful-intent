@@ -65,6 +65,15 @@ describe("saving an app-format document", () => {
     );
   });
 
+  it("leaves a typed leading blank line editable after reopening", () => {
+    const saved = save(appDocument, "\n# 의도\n");
+
+    expect(bodyOf(saved)).toBe("\n# 의도\n");
+    expect(save(saved, "# 의도\n")).toBe(
+      "---\ncreated: 2026-08-02T03:04:05.000Z\nupdated: 2026-12-16T09:00:00.000Z\n---\n\n# 의도\n",
+    );
+  });
+
   it("keeps the existing separator between frontmatter and body", () => {
     const compact =
       "---\ncreated: 2026-08-02T03:04:05.000Z\nupdated: 2026-08-02T04:05:06.000Z\n---\n# 의도\n";
@@ -135,19 +144,19 @@ describe("saving a document with external frontmatter", () => {
   const header = external.slice(0, external.indexOf("# 설계"));
 
   it("keeps keys, order, comments, spacing, and the blank lines before the body", () => {
-    expect(save(external, "# 설계\n\n고친 본문\n")).toBe(
+    expect(save(external, "\n# 설계\n\n고친 본문\n")).toBe(
       `${header}# 설계\n\n고친 본문\n`,
     );
   });
 
-  it("exposes only the body to the editor", () => {
-    expect(bodyOf(external)).toBe("# 설계\n\n본문\n");
+  it("exposes blank lines beyond the first separator line as body", () => {
+    expect(bodyOf(external)).toBe("\n# 설계\n\n본문\n");
   });
 
   it("is stable when saved again after reopening", () => {
-    const once = save(external, "# 설계\n\n고친 본문\n");
+    const once = save(external, "\n# 설계\n\n고친 본문\n");
 
-    expect(bodyOf(once)).toBe("# 설계\n\n고친 본문\n");
+    expect(bodyOf(once)).toBe("\n# 설계\n\n고친 본문\n");
     expect(save(once, bodyOf(once))).toBe(once);
   });
 
