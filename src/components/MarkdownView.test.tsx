@@ -196,6 +196,24 @@ describe("MarkdownView raw HTML", () => {
     );
   });
 
+  it("keeps remote picture sources whose URLs contain commas", () => {
+    const { container } = renderBody(
+      [
+        "<picture>",
+        '  <source srcset="https://example.com/a,b.png 1x,https://example.com/c.png 2x">',
+        '  <source srcset="https://example.com/d.png 1x,./local.png 2x">',
+        '  <img src="./fallback.png" alt="x">',
+        "</picture>",
+      ].join("\n"),
+    );
+
+    expect(
+      [...container.querySelectorAll("picture source")].map((source) =>
+        source.getAttribute("srcset"),
+      ),
+    ).toEqual(["https://example.com/a,b.png 1x,https://example.com/c.png 2x"]);
+  });
+
   it("highlights Find matches inside rendered HTML", () => {
     const body =
       '<p align="center"><a href="./README.md">English</a> | 한국어</p>';

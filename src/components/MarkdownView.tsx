@@ -60,17 +60,45 @@ function isLocalImageSource(source: string): boolean {
   return !/^[a-z][a-z\d+.-]*:/i.test(source) && !source.startsWith("//");
 }
 
+// Candidate URLs per the HTML srcset parsing rules: a URL runs to the next
+// whitespace and may itself contain commas; only trailing commas, or a comma
+// after its descriptors (outside parentheses), end a candidate.
+function srcSetCandidateUrls(srcSet: string): string[] {
+  const urls: string[] = [];
+  let index = 0;
+  while (index < srcSet.length) {
+    while (index < srcSet.length && /[\s,]/.test(srcSet[index] ?? "")) {
+      index += 1;
+    }
+    const start = index;
+    while (index < srcSet.length && !/\s/.test(srcSet[index] ?? "")) {
+      index += 1;
+    }
+    let url = srcSet.slice(start, index);
+    if (url.endsWith(",")) {
+      url = url.replace(/,+$/, "");
+    } else {
+      let depth = 0;
+      while (index < srcSet.length) {
+        const char = srcSet[index];
+        index += 1;
+        if (char === "(") depth += 1;
+        else if (char === ")" && depth > 0) depth -= 1;
+        else if (char === "," && depth === 0) break;
+      }
+    }
+    if (url) urls.push(url);
+  }
+  return urls;
+}
+
 // A `<picture>` source is chosen by the browser before the `img` fallback, and
 // only `img` loads document-relative files through the native image reader.
 // Keep sources whose candidates are all remote; drop the rest so the fallback
 // renders instead of a broken webview-relative URL.
 function hasOnlyRemoteCandidates(srcSet: unknown): boolean {
   if (typeof srcSet !== "string") return true;
-  return srcSet
-    .split(",")
-    .map((candidate) => candidate.trim().split(/\s+/)[0] ?? "")
-    .filter((url) => url.length > 0)
-    .every((url) => !isLocalImageSource(url));
+  return srcSetCandidateUrls(srcSet).every((url) => !isLocalImageSource(url));
 }
 
 const CLOBBER_PREFIX = "user-content-";
