@@ -176,6 +176,26 @@ describe("MarkdownView raw HTML", () => {
     expect(ids).toContain(target);
   });
 
+  it("drops picture sources with document-relative candidates so the img fallback loads", () => {
+    const { container } = renderBody(
+      [
+        "<picture>",
+        '  <source media="(prefers-color-scheme: dark)" srcset="https://example.com/dark.svg">',
+        '  <source srcset="./preferred.png 2x, https://example.com/a.png 1x">',
+        '  <img src="./fallback.png" alt="x">',
+        "</picture>",
+      ].join("\n"),
+    );
+    const sources = [...container.querySelectorAll("picture source")];
+
+    expect(sources.map((source) => source.getAttribute("srcset"))).toEqual([
+      "https://example.com/dark.svg",
+    ]);
+    expect(container.querySelector("picture img")?.getAttribute("alt")).toBe(
+      "x",
+    );
+  });
+
   it("highlights Find matches inside rendered HTML", () => {
     const body =
       '<p align="center"><a href="./README.md">English</a> | 한국어</p>';

@@ -60,6 +60,19 @@ function isLocalImageSource(source: string): boolean {
   return !/^[a-z][a-z\d+.-]*:/i.test(source) && !source.startsWith("//");
 }
 
+// A `<picture>` source is chosen by the browser before the `img` fallback, and
+// only `img` loads document-relative files through the native image reader.
+// Keep sources whose candidates are all remote; drop the rest so the fallback
+// renders instead of a broken webview-relative URL.
+function hasOnlyRemoteCandidates(srcSet: unknown): boolean {
+  if (typeof srcSet !== "string") return true;
+  return srcSet
+    .split(",")
+    .map((candidate) => candidate.trim().split(/\s+/)[0] ?? "")
+    .filter((url) => url.length > 0)
+    .every((url) => !isLocalImageSource(url));
+}
+
 const CLOBBER_PREFIX = "user-content-";
 const REMARK_REHYPE_OPTIONS = { clobberPrefix: "" };
 
@@ -282,6 +295,8 @@ export function MarkdownView({
       img: ({ node: _node, ...props }) => (
         <MarkdownImage {...props} documentPath={documentPath} root={root} />
       ),
+      source: ({ node: _node, ...props }) =>
+        hasOnlyRemoteCandidates(props.srcSet) ? <source {...props} /> : null,
       table: ({ node: _node, ...props }) => (
         <div className="markdown-table-scroll">
           <table {...props} />
