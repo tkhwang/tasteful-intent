@@ -104,4 +104,36 @@ describe("MarkdownView Mermaid diagrams", () => {
       ),
     );
   });
+
+  it("skips queued renders whose source changed before they ran", async () => {
+    let finishFirst: (value: { svg: string }) => void = () => {};
+    mermaidMock.render.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+    const view = (text: string) => (
+      <MarkdownView
+        body={["```mermaid", text, "```"].join("\n")}
+        documentPath="notes/diagram.md"
+        mermaidErrorText="Diagram failed"
+        root="/library"
+      />
+    );
+    const { rerender } = render(view("graph TD\n  A --> B"));
+    await waitFor(() => expect(mermaidMock.render).toHaveBeenCalledTimes(1));
+
+    rerender(view("graph TD\n  A --> C"));
+    rerender(view("graph TD\n  A --> D"));
+    finishFirst({ svg: "<svg></svg>" });
+
+    expect((await screen.findByTestId("diagram")).textContent).toContain(
+      "A --> D",
+    );
+    expect(mermaidMock.render.mock.calls.map(([, text]) => text)).toEqual([
+      "graph TD\n  A --> B\n",
+      "graph TD\n  A --> D\n",
+    ]);
+  });
 });

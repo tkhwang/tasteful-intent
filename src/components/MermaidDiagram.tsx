@@ -35,13 +35,21 @@ function loadMermaid(): Promise<Mermaid> {
 }
 
 // `initialize` is global, so each diagram's initialize + render pair runs in
-// turn; otherwise a render could pick up another diagram's theme.
+// turn; otherwise a render could pick up another diagram's theme. A job whose
+// diagram changed or unmounted while it waited is skipped, so fast edits keep
+// only the in-flight render and the latest source instead of a backlog.
 let renderQueue: Promise<unknown> = Promise.resolve();
 let renderSequence = 0;
 
-function renderMermaid(source: string, theme: MermaidTheme): Promise<string> {
+function renderMermaid(
+  source: string,
+  theme: MermaidTheme,
+  signal: AbortSignal,
+): Promise<string> {
   const run = async () => {
+    signal.throwIfAborted();
     const mermaid = await loadMermaid();
+    signal.throwIfAborted();
     mermaid.initialize({
       startOnLoad: false,
       // Strict sanitizes labels and disables click handlers, so a document
@@ -92,18 +100,16 @@ export function MermaidDiagram({
   const [state, setState] = useState<RenderState>({ status: "loading" });
 
   useEffect(() => {
-    let cancelled = false;
-    void renderMermaid(source, theme).then(
+    const controller = new AbortController();
+    void renderMermaid(source, theme, controller.signal).then(
       (svg) => {
-        if (!cancelled) setState({ status: "ready", svg });
+        if (!controller.signal.aborted) setState({ status: "ready", svg });
       },
       () => {
-        if (!cancelled) setState({ status: "error" });
+        if (!controller.signal.aborted) setState({ status: "error" });
       },
     );
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [source, theme]);
 
   if (state.status === "ready") {
