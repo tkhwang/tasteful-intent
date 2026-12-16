@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { mapRawMatchesToRenderedText } from "@/lib/markdownTextOffsets";
 import { readDocumentImage } from "@/lib/native";
@@ -15,7 +17,6 @@ import type { TextMatch } from "@/lib/textSearch";
 
 const NO_FIND_MATCHES: readonly TextMatch[] = [];
 const COPY_FEEDBACK_MS = 1500;
-const LINE_BREAK_HTML = /^<br\s*\/?>$/i;
 
 type MarkdownViewProps = {
   readonly body: string;
@@ -59,24 +60,70 @@ function isLocalImageSource(source: string): boolean {
   return !/^[a-z][a-z\d+.-]*:/i.test(source) && !source.startsWith("//");
 }
 
-// react-markdown shows raw HTML as literal text. A GFM table cell has no
-// Markdown line break, so only a bare <br> tag becomes a real one.
-function rehypeLineBreaks() {
+// Candidate URLs per the HTML srcset parsing rules: a URL runs to the next
+// whitespace and may itself contain commas; only trailing commas, or a comma
+// after its descriptors (outside parentheses), end a candidate.
+function srcSetCandidateUrls(srcSet: string): string[] {
+  const urls: string[] = [];
+  let index = 0;
+  while (index < srcSet.length) {
+    while (index < srcSet.length && /[\s,]/.test(srcSet[index] ?? "")) {
+      index += 1;
+    }
+    const start = index;
+    while (index < srcSet.length && !/\s/.test(srcSet[index] ?? "")) {
+      index += 1;
+    }
+    let url = srcSet.slice(start, index);
+    if (url.endsWith(",")) {
+      url = url.replace(/,+$/, "");
+    } else {
+      let depth = 0;
+      while (index < srcSet.length) {
+        const char = srcSet[index];
+        index += 1;
+        if (char === "(") depth += 1;
+        else if (char === ")" && depth > 0) depth -= 1;
+        else if (char === "," && depth === 0) break;
+      }
+    }
+    if (url) urls.push(url);
+  }
+  return urls;
+}
+
+// A `<picture>` source is chosen by the browser before the `img` fallback, and
+// only `img` loads document-relative files through the native image reader.
+// Keep sources whose candidates are all remote; drop the rest so the fallback
+// renders instead of a broken webview-relative URL.
+function hasOnlyRemoteCandidates(srcSet: unknown): boolean {
+  if (typeof srcSet !== "string") return true;
+  return srcSetCandidateUrls(srcSet).every((url) => !isLocalImageSource(url));
+}
+
+const CLOBBER_PREFIX = "user-content-";
+const REMARK_REHYPE_OPTIONS = { clobberPrefix: "" };
+
+// Sanitizing prefixes every id and name with `user-content-` so document HTML
+// cannot clobber window globals, even ids that already start with it. Prefix
+// every in-document `#fragment` link the same way, as GitHub does, so
+// footnotes and HTML anchors still jump to their target.
+function rehypePrefixFragmentLinks() {
   return (tree: unknown) => {
     const visit = (node: PositionedNode) => {
-      const children = node.children ?? [];
-      for (const [index, child] of children.entries()) {
-        if (child.type === "raw" && LINE_BREAK_HTML.test(child.value ?? "")) {
-          children[index] = {
-            children: [],
-            properties: {},
-            tagName: "br",
-            type: "element",
-          };
-        } else {
-          visit(child);
-        }
+      const href = node.properties?.href;
+      if (
+        node.tagName === "a" &&
+        typeof href === "string" &&
+        href.length > 1 &&
+        href.startsWith("#")
+      ) {
+        node.properties = {
+          ...node.properties,
+          href: `#${CLOBBER_PREFIX}${href.slice(1)}`,
+        };
       }
+      for (const child of node.children ?? []) visit(child);
     };
 
     visit(tree as PositionedNode);
@@ -276,6 +323,8 @@ export function MarkdownView({
       img: ({ node: _node, ...props }) => (
         <MarkdownImage {...props} documentPath={documentPath} root={root} />
       ),
+      source: ({ node: _node, ...props }) =>
+        hasOnlyRemoteCandidates(props.srcSet) ? <source {...props} /> : null,
       table: ({ node: _node, ...props }) => (
         <div className="markdown-table-scroll">
           <table {...props} />
@@ -345,11 +394,17 @@ export function MarkdownView({
       ) : null}
       <ReactMarkdown
         components={components}
+        // Raw HTML renders like GitHub: parsed, then sanitized with GitHub's
+        // allow-list before Find highlighting, so scripts, event handlers,
+        // and unsafe URLs never reach the webview.
         rehypePlugins={[
-          rehypeLineBreaks,
+          rehypeRaw,
+          rehypeSanitize,
+          rehypePrefixFragmentLinks,
           createFindHighlighter(body, findMatches, findActiveIndex),
         ]}
         remarkPlugins={[remarkGfm]}
+        remarkRehypeOptions={REMARK_REHYPE_OPTIONS}
       >
         {body}
       </ReactMarkdown>
