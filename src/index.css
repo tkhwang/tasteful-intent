@@ -1856,6 +1856,31 @@ select {
   background: transparent;
 }
 
+.markdown-view .markdown-mermaid,
+.markdown-view .markdown-mermaid-fallback {
+  margin: 0 0 1.1em;
+}
+
+.markdown-view .markdown-mermaid {
+  overflow-x: auto;
+  text-align: center;
+}
+
+.markdown-view .markdown-mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-view .markdown-mermaid-fallback > pre {
+  margin-bottom: 6px;
+}
+
+.markdown-view .markdown-mermaid-error {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
 .markdown-view blockquote {
   padding-inline-start: 16px;
   border-inline-start: 3px solid var(--space-accent);
@@ -2675,6 +2700,15 @@ select {
     color: inherit;
   }
 
+  /* Dark-theme diagrams use light strokes; invert them for white paper. */
+  .markdown-mermaid[data-mermaid-theme="dark"] svg {
+    filter: invert(1) hue-rotate(180deg);
+  }
+
+  .markdown-view .markdown-mermaid {
+    overflow: visible;
+  }
+
   /* Paper cannot scroll, so wide tables shrink to the page width. */
   .markdown-view .markdown-table-scroll {
     overflow: visible;
@@ -2694,6 +2728,7 @@ select {
   .markdown-view h2,
   .markdown-view h3,
   .markdown-view img,
+  .markdown-view .markdown-mermaid,
   .markdown-view pre,
   .markdown-view blockquote,
   .markdown-view table {

@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MarkdownView } from "@/components/MarkdownView";
+import { findLiteralMatches } from "@/lib/textSearch";
+
+const mermaidMock = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  render: vi.fn(),
+}));
+
+vi.mock("mermaid", () => ({ default: mermaidMock }));
+
+const FLOWCHART = ["```mermaid", "graph TD", "  A --> B", "```"].join("\n");
+
+beforeEach(() => {
+  mermaidMock.initialize.mockReset();
+  mermaidMock.render.mockReset();
+  mermaidMock.render.mockImplementation(async (_id: string, text: string) => ({
+    svg: `<svg data-testid="diagram"><text>${text.trim()}</text></svg>`,
+  }));
+  delete document.documentElement.dataset.theme;
+});
+
+afterEach(cleanup);
+
+function renderBody(body: string, props: { findQuery?: string } = {}) {
+  const findMatches = props.findQuery
+    ? findLiteralMatches(body, props.findQuery)
+    : undefined;
+  return render(
+    <MarkdownView
+      body={body}
+      documentPath="notes/diagram.md"
+      findActiveIndex={findMatches ? 0 : null}
+      findMatches={findMatches}
+      mermaidErrorText="Diagram failed"
+      root="/library"
+    />,
+  );
+}
+
+describe("MarkdownView Mermaid diagrams", () => {
+  it("renders mermaid code blocks as strict, sanitized SVG", async () => {
+    const { container } = renderBody(FLOWCHART);
+
+    expect(await screen.findByTestId("diagram")).toBeTruthy();
+    expect(mermaidMock.render).toHaveBeenCalledWith(
+      expect.stringMatching(/^markdown-mermaid-\d+$/),
+      "graph TD\n  A --> B\n",
+    );
+    expect(mermaidMock.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        securityLevel: "strict",
+        startOnLoad: false,
+        theme: "default",
+      }),
+    );
+    expect(container.querySelector("pre")).toBeNull();
+  });
+
+  it("leaves other code blocks as code", () => {
+    const { container } = renderBody("```ts\nconst a = 1;\n```");
+
+    expect(container.querySelector("pre code.language-ts")).toBeTruthy();
+    expect(mermaidMock.render).not.toHaveBeenCalled();
+  });
+
+  it("uses the dark Mermaid theme in the dark app theme", async () => {
+    document.documentElement.dataset.theme = "dark";
+    const { container } = renderBody(FLOWCHART);
+
+    await screen.findByTestId("diagram");
+    expect(mermaidMock.initialize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ theme: "dark" }),
+    );
+    expect(
+      container
+        .querySelector(".markdown-mermaid")
+        ?.getAttribute("data-mermaid-theme"),
+    ).toBe("dark");
+  });
+
+  it("shows the source and an error note when rendering fails", async () => {
+    mermaidMock.render.mockRejectedValue(new Error("Parse error"));
+    const { container } = renderBody(FLOWCHART);
+
+    expect((await screen.findByRole("note")).textContent).toBe(
+      "Diagram failed",
+    );
+    expect(container.querySelector("pre code")?.textContent).toContain(
+      "A --> B",
+    );
+  });
+
+  it("passes the full source even when Find splits it into marks", async () => {
+    renderBody(FLOWCHART, { findQuery: "A -->" });
+
+    await waitFor(() =>
+      expect(mermaidMock.render).toHaveBeenCalledWith(
+        expect.any(String),
+        "graph TD\n  A --> B\n",
+      ),
+    );
+  });
+});

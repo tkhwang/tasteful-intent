@@ -2008,6 +2008,7 @@ function LibraryApp({
                     : null
                 }
                 findMatches={findOpen ? findMatches : undefined}
+                mermaidErrorText={messages.app.mermaidRenderError}
                 root={workspace.activeDocument.root}
                 showPath={aiMode}
                 updatedLabel={messages.app.documentUpdated}

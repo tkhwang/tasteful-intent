@@ -121,6 +121,7 @@ export type Messages = {
     readonly copyFilePathCopied: string;
     readonly copyFilePathShort: string;
     readonly documentUpdated: string;
+    readonly mermaidRenderError: string;
     readonly findCurrentDocument: string;
     readonly findPlaceholder: string;
     readonly findPrevious: string;
@@ -351,6 +352,8 @@ const english: Messages = {
     copyFilePathCopied: "Full path including file name copied to clipboard.",
     copyFilePathShort: "Full path",
     documentUpdated: "File updated",
+    mermaidRenderError:
+      "This Mermaid diagram could not be rendered. Showing its source.",
     findCurrentDocument: "Find in current document",
     findPlaceholder: "Find text",
     findPrevious: "Previous match",
@@ -555,6 +558,7 @@ const korean: Messages = {
       "파일 이름을 포함한 전체 경로를 클립보드에 복사했습니다.",
     copyFilePathShort: "전체 경로",
     documentUpdated: "파일 수정 시각",
+    mermaidRenderError: "Mermaid 다이어그램을 그리지 못해 원문을 표시합니다.",
     findCurrentDocument: "현재 문서 검색",
     findPlaceholder: "텍스트 검색",
     findPrevious: "이전 검색 결과",
