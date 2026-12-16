@@ -450,9 +450,10 @@ export function useLibraryWorkspace(
             const unchanged = latest.revision === current.revision;
             return {
               ...latest,
+              // Keep `source` with the retained body: re-deriving it from the
+              // saved text can move leading body newlines into the header.
               created: parsed.created,
               updated: parsed.updated,
-              source: parsed.source,
               mtimeMs: payload.mtimeMs,
               dirty: !unchanged,
               saveStatus: unchanged ? "saved" : "dirty",

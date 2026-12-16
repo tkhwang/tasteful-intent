@@ -106,14 +106,26 @@ export function serializeMarkdown(document: MarkdownDocument): string {
     case "plain":
       return body;
     case "external":
-      return `${source.header}${body}`;
+      return joinHeader(source.header, body, source.lineEnding);
     case "app": {
       assertUtcTimestamp(document.created);
       assertUtcTimestamp(document.updated);
       const eol = source.lineEnding;
-      return `---${eol}created: ${document.created}${eol}updated: ${document.updated}${eol}---${source.separator}${body}`;
+      return joinHeader(
+        `---${eol}created: ${document.created}${eol}updated: ${document.updated}${eol}---${source.separator}`,
+        body,
+        eol,
+      );
     }
   }
+}
+
+// A closing `---` at end of file has no line ending; body text added after it
+// must start on its own line or the frontmatter stops being frontmatter.
+function joinHeader(header: string, body: string, lineEnding: LineEnding) {
+  return body === "" || header.endsWith("\n")
+    ? `${header}${body}`
+    : `${header}${lineEnding}${body}`;
 }
 
 export function withUpdatedBody(

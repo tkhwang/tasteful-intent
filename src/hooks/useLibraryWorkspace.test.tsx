@@ -932,6 +932,24 @@ describe("useLibraryWorkspace source preservation", () => {
     );
   });
 
+  it("does not add a blank line on every save after a leading blank line is typed", async () => {
+    const result = await openInHuman("app.md");
+
+    act(() => result.current.updateBody("\n본문\n"));
+    await act(async () => {
+      await result.current.persistCurrent();
+    });
+    act(() => result.current.updateBody("\n본문 2\n"));
+    await act(async () => {
+      await result.current.persistCurrent();
+    });
+
+    expect(native.saveDocument).toHaveBeenCalledTimes(2);
+    expect(native.saveDocument.mock.calls[1]?.[2]).toMatch(
+      /^---\ncreated: 2026-08-05T00:00:00\.000Z\nupdated: [^\n]+\n---\n\n\n본문 2\n$/,
+    );
+  });
+
   it("saves a document without frontmatter as the edited body only", async () => {
     const result = await openInHuman("plain.md");
 

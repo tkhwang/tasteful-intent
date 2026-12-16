@@ -56,6 +56,15 @@ describe("saving an app-format document", () => {
     );
   });
 
+  it("starts added body text on a new line after an EOF closing delimiter", () => {
+    const content =
+      "---\ncreated: 2026-08-02T03:04:05.000Z\nupdated: 2026-08-02T04:05:06.000Z\n---";
+
+    expect(save(content, "본문")).toBe(
+      "---\ncreated: 2026-08-02T03:04:05.000Z\nupdated: 2026-12-16T09:00:00.000Z\n---\n본문",
+    );
+  });
+
   it("keeps the existing separator between frontmatter and body", () => {
     const compact =
       "---\ncreated: 2026-08-02T03:04:05.000Z\nupdated: 2026-08-02T04:05:06.000Z\n---\n# 의도\n";
@@ -167,6 +176,14 @@ describe("saving a document with external frontmatter", () => {
     expect(save(content, "고친 본문\n")).toBe(
       "---\ncreated: 2026-08-02T03:04:05.000Z\nupdated: 2026-08-02T04:05:06.000Z # 수동\n---\n\n고친 본문\n",
     );
+  });
+
+  it("starts added body text on a new line after an EOF closing delimiter", () => {
+    const content = "---\ntitle: Note\n---";
+
+    expect(save(content, "")).toBe(content);
+    expect(save(content, "Body\n")).toBe("---\ntitle: Note\n---\nBody\n");
+    expect(bodyOf(save(content, "Body\n"))).toBe("Body\n");
   });
 
   it("keeps CRLF in both the header and the body", () => {
