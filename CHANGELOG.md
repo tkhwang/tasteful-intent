@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.18.1](https://github.com/tkhwang/tasteful-intent/compare/v1.18.0...v1.18.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **markdown:** address review findings on PR [#70](https://github.com/tkhwang/tasteful-intent/issues/70) ([1418096](https://github.com/tkhwang/tasteful-intent/commit/1418096872785ef5377dd3b0c65d965ff32ba3c1))
+* **markdown:** address review findings on PR [#70](https://github.com/tkhwang/tasteful-intent/issues/70) ([bb78994](https://github.com/tkhwang/tasteful-intent/commit/bb78994d0b8569ac99a4b493b275d87d64abf9b0))
+* **markdown:** preserve existing frontmatter on save and rename ([196c2dd](https://github.com/tkhwang/tasteful-intent/commit/196c2dd22beca0b022b69ecb0576d98c7b99b20d))
+
 ## [1.18.0](https://github.com/tkhwang/tasteful-intent/compare/v1.17.0...v1.18.0) (2026-12-16)
 
 
