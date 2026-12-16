@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.17.0](https://github.com/tkhwang/tasteful-intent/compare/v1.16.1...v1.17.0) (2026-12-16)
+
+
+### Features
+
+* render sanitized raw HTML in Markdown view ([e742472](https://github.com/tkhwang/tasteful-intent/commit/e7424721eace73e010001ff8998ed66f35e4925c))
+* render sanitized raw HTML in Markdown view ([04821d9](https://github.com/tkhwang/tasteful-intent/commit/04821d9a25d0efda7b45c7aced3bd3c23e0cd90e))
+
+
+### Bug Fixes
+
+* **markdown-view:** address review findings on PR [#66](https://github.com/tkhwang/tasteful-intent/issues/66) ([0c87a05](https://github.com/tkhwang/tasteful-intent/commit/0c87a05333ff8b2ef0f22d3bb8ea223f2b7c02d6))
+* **markdown-view:** address review findings on PR [#66](https://github.com/tkhwang/tasteful-intent/issues/66) ([dc52618](https://github.com/tkhwang/tasteful-intent/commit/dc52618d70e8c795d93593d3cf5175c1bdc2411a))
+* **markdown-view:** address review findings on PR [#66](https://github.com/tkhwang/tasteful-intent/issues/66) ([c75ad70](https://github.com/tkhwang/tasteful-intent/commit/c75ad70bc166de4d0e12a3d441ef74d26436cd7f))
+
 ## [1.16.1](https://github.com/tkhwang/tasteful-intent/compare/v1.16.0...v1.16.1) (2026-11-14)
 
 
