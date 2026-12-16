@@ -5,6 +5,7 @@ import {
   isWithinFolder,
 } from "@/lib/gitStatusFilter";
 import {
+  type MarkdownSource,
   parseMarkdown,
   serializeMarkdown,
   withUpdatedBody,
@@ -43,6 +44,8 @@ export type WorkspaceDocument = OpenDocument & {
 type InternalDocument = WorkspaceDocument & {
   readonly dirty: boolean;
   readonly revision: number;
+  /** On-disk shape that saves and renames write back. */
+  readonly source?: MarkdownSource;
 };
 
 type SnippetCacheEntry = {
@@ -447,6 +450,8 @@ export function useLibraryWorkspace(
             const unchanged = latest.revision === current.revision;
             return {
               ...latest,
+              // Keep `source` with the retained body: re-deriving it from the
+              // saved text can move leading body newlines into the header.
               created: parsed.created,
               updated: parsed.updated,
               mtimeMs: payload.mtimeMs,
@@ -628,11 +633,16 @@ export function useLibraryWorkspace(
         ) {
           return false;
         }
+        const parsed = parseMarkdown(payload.content);
+        // Unchanged on disk: keep the body/source boundary the editor holds,
+        // which a reparse of the same text could shift.
         const reloaded = toInternalDocument(
           current.root,
           payload.path,
           payload.mtimeMs,
-          parseMarkdown(payload.content),
+          payload.content === serializeMarkdown(latest)
+            ? { ...parsed, body: latest.body, source: latest.source }
+            : parsed,
           latest.mode,
         );
         const nextDocuments = new Map(documentsRef.current);
@@ -771,6 +781,10 @@ export function useLibraryWorkspace(
             parseMarkdown(payload.content),
             current.mode,
           ),
+          // The renamed file holds exactly the text just written; keep the
+          // body/source boundary instead of re-deriving it.
+          body: current.body,
+          source: current.source,
           saveStatus: "saved" as const,
         };
         replaceDocumentPath(
@@ -1007,6 +1021,7 @@ function toInternalDocument(
     created: document.created,
     updated: document.updated,
     body: document.body,
+    source: document.source,
     mtimeMs,
     mode,
     saveStatus: "idle",

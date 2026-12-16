@@ -842,6 +842,220 @@ describe("useLibraryWorkspace tabs", () => {
   });
 });
 
+describe("useLibraryWorkspace source preservation", () => {
+  const externalHeader =
+    "---\n# 외부 도구가 쓴 헤더\ntitle: 설계 메모\ntags:\n  - 편집\nstatus:   draft\n---\n\n";
+  const appDocument =
+    "---\ncreated: 2026-08-05T00:00:00.000Z\nupdated: 2026-08-05T00:00:00.000Z\n---\n\n본문\n";
+  const compactAppDocument =
+    "---\ncreated: 2026-08-05T00:00:00.000Z\nupdated: 2026-08-05T00:00:00.000Z\n---\n본문\n";
+  let disk: Map<string, string>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    disk = new Map([
+      ["external.md", `${externalHeader}# 설계\n\n본문\n`],
+      ["plain.md", "# 문서"],
+      ["app.md", appDocument],
+      ["compact.md", compactAppDocument],
+    ]);
+    native.scanLibrary.mockResolvedValue({
+      folders: [],
+      documents: [...disk.keys()].map((path) => ({
+        path,
+        parent: "",
+        title: path.replace(/\.md$/, ""),
+        updatedMs: 1,
+      })),
+    });
+    native.readDocument.mockImplementation((_root: string, path: string) =>
+      Promise.resolve({ path, content: disk.get(path), mtimeMs: 1 }),
+    );
+    native.readDocumentSnippets.mockImplementation(
+      (_root: string, paths: readonly string[]) =>
+        Promise.resolve(paths.map((path) => ({ path, snippet: path }))),
+    );
+    native.saveDocument.mockImplementation(
+      (_root: string, path: string, markdown: string) => {
+        disk.set(path, markdown);
+        return Promise.resolve({ path, content: markdown, mtimeMs: 2 });
+      },
+    );
+    native.renameDocument.mockImplementation(
+      (_root: string, _path: string, title: string, markdown: string) => {
+        const path = `${title}.md`;
+        disk.set(path, markdown);
+        return Promise.resolve({ path, content: markdown, mtimeMs: 3 });
+      },
+    );
+  });
+
+  async function openInHuman(path: string) {
+    const rendered = renderHook(() =>
+      useLibraryWorkspace("/root", { defaultMode: "edit" }),
+    );
+    await waitFor(() => expect(rendered.result.current.loading).toBe(false));
+    await act(async () => {
+      await rendered.result.current.openDocument(path);
+    });
+    return rendered.result;
+  }
+
+  it("saves an external-frontmatter body edit without touching the header", async () => {
+    const result = await openInHuman("external.md");
+    expect(result.current.activeDocument?.body).toBe("# 설계\n\n본문\n");
+
+    act(() => result.current.updateBody("# 설계\n\n고친 본문\n"));
+    await act(async () => {
+      await expect(result.current.persistCurrent()).resolves.toBe(true);
+    });
+
+    expect(native.saveDocument).toHaveBeenCalledWith(
+      "/root",
+      "external.md",
+      `${externalHeader}# 설계\n\n고친 본문\n`,
+      1,
+    );
+  });
+
+  it("reopens a saved external document with the same body and header", async () => {
+    const result = await openInHuman("external.md");
+    act(() => result.current.updateBody("# 설계\n\n고친 본문\n"));
+    await act(async () => {
+      await result.current.persistCurrent();
+    });
+
+    await act(async () => {
+      await expect(result.current.reloadCurrentDocument()).resolves.toBe(true);
+    });
+
+    expect(result.current.activeDocument?.body).toBe("# 설계\n\n고친 본문\n");
+    expect(disk.get("external.md")).toBe(
+      `${externalHeader}# 설계\n\n고친 본문\n`,
+    );
+  });
+
+  it("does not add a blank line on every save after a leading blank line is typed", async () => {
+    const result = await openInHuman("app.md");
+
+    act(() => result.current.updateBody("\n본문\n"));
+    await act(async () => {
+      await result.current.persistCurrent();
+    });
+    act(() => result.current.updateBody("\n본문 2\n"));
+    await act(async () => {
+      await result.current.persistCurrent();
+    });
+
+    expect(native.saveDocument).toHaveBeenCalledTimes(2);
+    expect(native.saveDocument.mock.calls[1]?.[2]).toMatch(
+      /^---\ncreated: 2026-08-05T00:00:00\.000Z\nupdated: [^\n]+\n---\n\n\n본문 2\n$/,
+    );
+  });
+
+  it("keeps a typed leading blank line in the body across rename", async () => {
+    const result = await openInHuman("compact.md");
+    act(() => result.current.updateBody("\n본문\n"));
+
+    await act(async () => {
+      await result.current.renameActive("새 이름");
+    });
+
+    expect(result.current.activeDocument).toMatchObject({
+      path: "새 이름.md",
+      body: "\n본문\n",
+    });
+  });
+
+  it("keeps a typed leading blank line in the body across reload", async () => {
+    const result = await openInHuman("compact.md");
+    act(() => result.current.updateBody("\n본문\n"));
+
+    await act(async () => {
+      await expect(result.current.reloadCurrentDocument()).resolves.toBe(true);
+    });
+
+    expect(result.current.activeDocument?.body).toBe("\n본문\n");
+  });
+
+  it("reloads a document changed on disk from the new text", async () => {
+    const result = await openInHuman("compact.md");
+    disk.set("compact.md", `${compactAppDocument}추가\n`);
+
+    await act(async () => {
+      await expect(result.current.reloadCurrentDocument()).resolves.toBe(true);
+    });
+
+    expect(result.current.activeDocument?.body).toBe("본문\n추가\n");
+  });
+
+  it("saves a document without frontmatter as the edited body only", async () => {
+    const result = await openInHuman("plain.md");
+
+    act(() => result.current.updateBody("# 변경"));
+    await act(async () => {
+      await result.current.persistCurrent();
+    });
+
+    expect(native.saveDocument).toHaveBeenCalledWith(
+      "/root",
+      "plain.md",
+      "# 변경",
+      1,
+    );
+  });
+
+  it("renames an external-frontmatter document without rewriting its header", async () => {
+    const result = await openInHuman("external.md");
+
+    await act(async () => {
+      await result.current.renameActive("설계 노트");
+    });
+
+    expect(native.renameDocument).toHaveBeenCalledWith(
+      "/root",
+      "external.md",
+      "설계 노트",
+      `${externalHeader}# 설계\n\n본문\n`,
+      1,
+    );
+    expect(result.current.activeDocument).toMatchObject({
+      path: "설계 노트.md",
+      body: "# 설계\n\n본문\n",
+    });
+  });
+
+  it("renames a document without frontmatter without adding a header", async () => {
+    const result = await openInHuman("plain.md");
+
+    await act(async () => {
+      await result.current.renameActive("새 이름");
+    });
+
+    expect(native.renameDocument).toHaveBeenCalledWith(
+      "/root",
+      "plain.md",
+      "새 이름",
+      "# 문서",
+      1,
+    );
+  });
+
+  it("renames an app-format document by refreshing only updated", async () => {
+    const result = await openInHuman("app.md");
+
+    await act(async () => {
+      await result.current.renameActive("새 이름");
+    });
+
+    const written = native.renameDocument.mock.calls[0]?.[3] as string;
+    expect(written).toMatch(
+      /^---\ncreated: 2026-08-05T00:00:00\.000Z\nupdated: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\n---\n\n본문\n$/,
+    );
+    expect(written).not.toBe(appDocument);
+  });
+});
+
 describe("useLibraryWorkspace snippets", () => {
   beforeEach(() => {
     vi.clearAllMocks();
