@@ -3,6 +3,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownView } from "@/components/MarkdownView";
+import { whenMermaidDiagramsSettled } from "@/components/MermaidDiagram";
 import { findLiteralMatches } from "@/lib/textSearch";
 
 const mermaidMock = vi.hoisted(() => ({
@@ -11,6 +12,25 @@ const mermaidMock = vi.hoisted(() => ({
 }));
 
 vi.mock("mermaid", () => ({ default: mermaidMock }));
+
+function deferredRender() {
+  let finish: (svg: string) => void = () => {};
+  mermaidMock.render.mockImplementationOnce(
+    (_id: string, text: string) =>
+      new Promise((resolve) => {
+        finish = (svg) => resolve({ svg: svg || `<svg>${text}</svg>` });
+      }),
+  );
+  return (svg = "") => finish(svg);
+}
+
+function settledFlag() {
+  let settled = false;
+  void whenMermaidDiagramsSettled().then(() => {
+    settled = true;
+  });
+  return () => settled;
+}
 
 const FLOWCHART = ["```mermaid", "graph TD", "  A --> B", "```"].join("\n");
 
@@ -135,5 +155,59 @@ describe("MarkdownView Mermaid diagrams", () => {
       "graph TD\n  A --> B\n",
       "graph TD\n  A --> D\n",
     ]);
+  });
+
+  it("waits to report settled until the first diagram is in the DOM", async () => {
+    const finish = deferredRender();
+    const { container } = renderBody(FLOWCHART);
+    await waitFor(() => expect(mermaidMock.render).toHaveBeenCalledOnce());
+    const isSettled = settledFlag();
+
+    await Promise.resolve();
+    expect(isSettled()).toBe(false);
+    expect(container.querySelector("pre code")).not.toBeNull();
+
+    finish('<svg data-testid="diagram"></svg>');
+    await waitFor(() => expect(isSettled()).toBe(true));
+    expect(container.querySelector("[data-testid='diagram']")).not.toBeNull();
+  });
+
+  it("marks a diagram from earlier inputs pending until the new render lands", async () => {
+    const { container, rerender } = renderBody(FLOWCHART);
+    await screen.findByTestId("diagram");
+    const finish = deferredRender();
+
+    document.documentElement.dataset.theme = "dark";
+    rerender(
+      <MarkdownView
+        body={FLOWCHART.replace("A --> B", "A --> C")}
+        documentPath="notes/diagram.md"
+        mermaidErrorText="Diagram failed"
+        root="/library"
+      />,
+    );
+    await waitFor(() => expect(mermaidMock.render).toHaveBeenCalledTimes(2));
+    const isSettled = settledFlag();
+    const stale = container.querySelector<HTMLElement>(".markdown-mermaid");
+
+    expect(stale?.dataset.mermaidPending).toBe("true");
+    expect(stale?.dataset.mermaidTheme).toBe("default");
+    await Promise.resolve();
+    expect(isSettled()).toBe(false);
+
+    finish('<svg data-testid="next"></svg>');
+    await waitFor(() => expect(isSettled()).toBe(true));
+    const fresh = container.querySelector<HTMLElement>(".markdown-mermaid");
+    expect(fresh?.querySelector("[data-testid='next']")).not.toBeNull();
+    expect(fresh?.dataset.mermaidPending).toBeUndefined();
+    expect(fresh?.dataset.mermaidTheme).toBe("dark");
+  });
+
+  it("stops waiting for a stuck render after the timeout", async () => {
+    deferredRender();
+    renderBody(FLOWCHART);
+    await waitFor(() => expect(mermaidMock.render).toHaveBeenCalledOnce());
+
+    await expect(whenMermaidDiagramsSettled(10)).resolves.toBeUndefined();
   });
 });
