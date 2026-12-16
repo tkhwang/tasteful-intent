@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.18.0](https://github.com/tkhwang/tasteful-intent/compare/v1.17.0...v1.18.0) (2026-12-16)
+
+
+### Features
+
+* **markdown-view:** render Mermaid diagrams ([85f2bfa](https://github.com/tkhwang/tasteful-intent/commit/85f2bfaa947eb7d677112464d58f8298d7db2d63))
+* **markdown-view:** render Mermaid diagrams ([a5c2f19](https://github.com/tkhwang/tasteful-intent/commit/a5c2f19c1d33b6635d37cb344f2e5a795a1849d1))
+
+
+### Bug Fixes
+
+* **markdown-view:** address review findings on PR [#68](https://github.com/tkhwang/tasteful-intent/issues/68) ([179aac1](https://github.com/tkhwang/tasteful-intent/commit/179aac109d0ba32508066fb7b62f1dbba945ca9c))
+* **markdown-view:** address review findings on PR [#68](https://github.com/tkhwang/tasteful-intent/issues/68) ([03bf64b](https://github.com/tkhwang/tasteful-intent/commit/03bf64bf27849ce6e47abf71ce8a92e832069ac0))
+
 ## [1.17.0](https://github.com/tkhwang/tasteful-intent/compare/v1.16.1...v1.17.0) (2026-12-16)
 
 
