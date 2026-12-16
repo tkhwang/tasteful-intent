@@ -1,49 +1,119 @@
 import { JSON_SCHEMA, load } from "js-yaml";
 
+export type LineEnding = "\n" | "\r\n";
+
+/**
+ * How a document looked on disk, so a save rewrites only what the app owns.
+ *
+ * - `app`: the frontmatter is exactly the app's `created`/`updated` pair in
+ *   UTC. Saves refresh `updated` and keep the separator before the body.
+ * - `external`: any other YAML mapping. The header is written back verbatim
+ *   and its timestamps are never managed.
+ * - `plain`: no frontmatter, or a `---` block that is not a YAML mapping.
+ *   Saves write the body only.
+ *
+ * An external file whose frontmatter happens to match the app format exactly
+ * is treated as `app`.
+ */
+export type MarkdownSource =
+  | {
+      readonly kind: "app";
+      readonly lineEnding: LineEnding;
+      readonly separator: string;
+    }
+  | {
+      readonly kind: "external";
+      readonly lineEnding: LineEnding;
+      readonly header: string;
+    }
+  | { readonly kind: "plain"; readonly lineEnding: LineEnding };
+
 export type MarkdownDocument = {
   readonly created: string;
   readonly updated: string;
   readonly body: string;
+  /** Absent for a document the app is creating. */
+  readonly source?: MarkdownSource;
 };
 
 const FRONTMATTER_PATTERN =
-  /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?(?:\r?\n)?([\s\S]*)$/;
+  /^---\r?\n([\s\S]*?)\r?\n---([ \t]*(?:\r?\n|$)(?:\r?\n)*)([\s\S]*)$/;
 const UTC_ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function parseMarkdown(
   content: string,
   fallbackTimestamp = new Date().toISOString(),
 ): MarkdownDocument {
+  const lineEnding = detectLineEnding(content);
+  const plain: MarkdownDocument = {
+    created: fallbackTimestamp,
+    updated: fallbackTimestamp,
+    body: toLf(content, lineEnding),
+    source: { kind: "plain", lineEnding },
+  };
+
   const match = content.match(FRONTMATTER_PATTERN);
-  if (!match) {
+  if (!match) return plain;
+
+  const yaml = match[1] ?? "";
+  const separator = match[2] ?? "";
+  const rawBody = match[3] ?? "";
+  const parsed = loadYaml(yaml);
+  if (!isRecord(parsed)) return plain;
+
+  const body = toLf(rawBody, lineEnding);
+  const created = utcOrNull(parsed.created);
+  const updated = utcOrNull(parsed.updated);
+  if (
+    created &&
+    updated &&
+    yaml === `created: ${created}${lineEnding}updated: ${updated}`
+  ) {
     return {
-      created: fallbackTimestamp,
-      updated: fallbackTimestamp,
-      body: content,
+      created,
+      updated,
+      body,
+      source: { kind: "app", lineEnding, separator },
     };
   }
 
-  const yaml = match[1] ?? "";
-  const body = match[2] ?? "";
-  const parsed = load(yaml, { schema: JSON_SCHEMA });
-  if (!isRecord(parsed)) {
-    throw new MarkdownFormatError("Frontmatter must be a YAML object");
-  }
-
-  const created = parseTimestamp(parsed.created, fallbackTimestamp);
-  const updated = parseTimestamp(parsed.updated, fallbackTimestamp);
-
-  return { created, updated, body };
+  return {
+    created: created ?? fallbackTimestamp,
+    updated: updated ?? fallbackTimestamp,
+    body,
+    source: {
+      kind: "external",
+      lineEnding,
+      header: content.slice(0, content.length - rawBody.length),
+    },
+  };
 }
 
 export function serializeMarkdown(document: MarkdownDocument): string {
-  assertUtcTimestamp(document.created);
-  assertUtcTimestamp(document.updated);
-  const body = document.body.endsWith("\n")
-    ? document.body
-    : `${document.body}\n`;
+  const { source } = document;
+  if (!source) {
+    assertUtcTimestamp(document.created);
+    assertUtcTimestamp(document.updated);
+    const body =
+      document.body === "" || document.body.endsWith("\n")
+        ? document.body
+        : `${document.body}\n`;
+    return `---\ncreated: ${document.created}\nupdated: ${document.updated}\n---\n\n${body}`;
+  }
 
-  return `---\ncreated: ${document.created}\nupdated: ${document.updated}\n---\n\n${body}`;
+  const body = fromLf(document.body, source.lineEnding);
+  switch (source.kind) {
+    case "plain":
+      return body;
+    case "external":
+      return `${source.header}${body}`;
+    case "app": {
+      assertUtcTimestamp(document.created);
+      assertUtcTimestamp(document.updated);
+      const eol = source.lineEnding;
+      return `---${eol}created: ${document.created}${eol}updated: ${document.updated}${eol}---${source.separator}${body}`;
+    }
+  }
 }
 
 export function withUpdatedBody(
@@ -51,10 +121,12 @@ export function withUpdatedBody(
   body: string,
   timestamp = new Date().toISOString(),
 ): MarkdownDocument {
+  const managesTimestamps = !document.source || document.source.kind === "app";
   return {
     created: document.created,
-    updated: timestamp,
+    updated: managesTimestamps ? timestamp : document.updated,
     body,
+    source: document.source,
   };
 }
 
@@ -62,21 +134,42 @@ export class MarkdownFormatError extends Error {
   readonly name = "MarkdownFormatError";
 }
 
-function parseTimestamp(value: unknown, fallback: string): string {
-  if (value === undefined) return fallback;
-  if (typeof value !== "string") {
-    throw new MarkdownFormatError("Frontmatter timestamps must be strings");
+function loadYaml(yaml: string): unknown {
+  try {
+    return load(yaml, { schema: JSON_SCHEMA });
+  } catch {
+    return undefined;
   }
-  assertUtcTimestamp(value);
-  return value;
+}
+
+function utcOrNull(value: unknown): string | null {
+  return typeof value === "string" && isUtcTimestamp(value) ? value : null;
+}
+
+function isUtcTimestamp(value: string): boolean {
+  return UTC_ISO_PATTERN.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 function assertUtcTimestamp(value: string): void {
-  if (!UTC_ISO_PATTERN.test(value) || Number.isNaN(Date.parse(value))) {
+  if (!isUtcTimestamp(value)) {
     throw new MarkdownFormatError(
       "Frontmatter timestamps must use UTC ISO 8601",
     );
   }
+}
+
+function detectLineEnding(content: string): LineEnding {
+  return content.match(/\r?\n/)?.[0] === "\r\n" ? "\r\n" : "\n";
+}
+
+// The editor hands bodies back with LF; CRLF files are converted on the way
+// in and restored on the way out.
+function toLf(text: string, lineEnding: LineEnding): string {
+  return lineEnding === "\r\n" ? text.replace(/\r\n/g, "\n") : text;
+}
+
+function fromLf(text: string, lineEnding: LineEnding): string {
+  return lineEnding === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

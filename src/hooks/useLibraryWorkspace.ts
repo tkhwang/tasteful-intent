@@ -5,6 +5,7 @@ import {
   isWithinFolder,
 } from "@/lib/gitStatusFilter";
 import {
+  type MarkdownSource,
   parseMarkdown,
   serializeMarkdown,
   withUpdatedBody,
@@ -43,6 +44,8 @@ export type WorkspaceDocument = OpenDocument & {
 type InternalDocument = WorkspaceDocument & {
   readonly dirty: boolean;
   readonly revision: number;
+  /** On-disk shape that saves and renames write back. */
+  readonly source?: MarkdownSource;
 };
 
 type SnippetCacheEntry = {
@@ -449,6 +452,7 @@ export function useLibraryWorkspace(
               ...latest,
               created: parsed.created,
               updated: parsed.updated,
+              source: parsed.source,
               mtimeMs: payload.mtimeMs,
               dirty: !unchanged,
               saveStatus: unchanged ? "saved" : "dirty",
@@ -1007,6 +1011,7 @@ function toInternalDocument(
     created: document.created,
     updated: document.updated,
     body: document.body,
+    source: document.source,
     mtimeMs,
     mode,
     saveStatus: "idle",

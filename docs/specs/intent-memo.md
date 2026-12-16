@@ -151,6 +151,16 @@ updated: 2026-08-02T03:04:05.000Z
 - `created`는 생성 후 변경하지 않는다.
 - 본문 저장 또는 파일명 저장이 성공하면 `updated`를 갱신한다.
 - `title`, `tags`, `pinned`, `templateValues`, `repoPath`를 v0.1 metadata로 기록하지 않는다.
+
+### 6.3 기존 파일 원문 보존
+
+기존 파일을 저장하거나 이름을 바꿀 때는 편집한 본문만 바꾸고 나머지 원문은 그대로 쓴다.
+
+- **앱 형식**: frontmatter가 위 형식의 `created`, `updated` 두 줄과 정확히 일치하면 `updated` 값만 갱신한다. 구분선 뒤 빈 줄은 기존 형태를 유지한다.
+- **외부 frontmatter**: 그 밖의 YAML mapping은 키, 순서, 주석, 공백, 구분선 뒤 빈 줄을 바이트 그대로 다시 쓴다. UTC가 아닌 날짜도 거부하거나 바꾸지 않으며 타임스탬프를 관리하지 않는다. `title`이 있어도 문서 제목은 파일명이다.
+- **frontmatter 없음**: frontmatter를 새로 만들지 않고 마지막 개행도 추가하지 않는다. YAML mapping이 아니거나 해석할 수 없는 `---` 블록은 본문으로 보고 편집기에 그대로 보여 준다.
+- 편집기는 LF로 본문을 다루고, CRLF 파일은 저장할 때 CRLF로 되돌린다.
+- 한계: 외부 파일의 frontmatter가 우연히 앱 형식과 정확히 같으면 앱 형식으로 보고 `updated`를 갱신한다.
 - 알 수 없는 legacy PromptPad 형식을 변환하는 adapter는 제공하지 않는다.
 
 ## 7. 파일시스템 안전 계약

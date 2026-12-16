@@ -33,7 +33,7 @@ src-tauri/src/
 └── library.rs                      # recursive filesystem model and safety rules
 ```
 
-The filesystem is the database. Filenames are document titles. Frontmatter contains only immutable `created` and save-updated `updated`. Native writes use a same-directory temporary file and mtime conflict detection. Human paths remain canonicalized inside `libraryRoot`; AI accepts arbitrary user-selected canonical visible directories and scans Markdown-bearing branches with standard `.gitignore` and `.ignore` rules. Exact duplicate roots activate the existing tab, while ancestor/descendant roots are allowed. Hidden paths and symlink traversal stay excluded. Human delete actions use system Trash.
+The filesystem is the database. Filenames are document titles. App-written frontmatter contains only immutable `created` and save-updated `updated`; saves and renames of existing files rewrite only the body, keeping external frontmatter verbatim and never adding frontmatter or a final newline to files without one (`docs/specs/intent-memo.md` §6.3). Native writes use a same-directory temporary file and mtime conflict detection. Human paths remain canonicalized inside `libraryRoot`; AI accepts arbitrary user-selected canonical visible directories and scans Markdown-bearing branches with standard `.gitignore` and `.ignore` rules. Exact duplicate roots activate the existing tab, while ancestor/descendant roots are allowed. Hidden paths and symlink traversal stay excluded. Human delete actions use system Trash.
 
 ## UI Contract
 
