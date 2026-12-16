@@ -187,6 +187,13 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 
+const mermaid = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  render: vi.fn(async () => ({ svg: "<svg></svg>" })),
+}));
+
+vi.mock("mermaid", () => ({ default: mermaid }));
+
 vi.mock("@/lib/native", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/native")>()),
   printDocument: native.printDocument,
@@ -1689,6 +1696,36 @@ describe("content toolbar", () => {
     await user.click(exportButton);
 
     expect(native.printDocument).toHaveBeenCalledOnce();
+  });
+
+  it("waits for Mermaid diagrams to render before exporting", async () => {
+    const user = userEvent.setup();
+    let finishRender: (value: { svg: string }) => void = () => {};
+    mermaid.render.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRender = resolve;
+        }),
+    );
+    const activeDocument = testState.workspace.activeDocument;
+    if (!activeDocument) throw new TypeError("Active document is required");
+    testState.workspace.activeDocument = {
+      ...activeDocument,
+      body: "```mermaid\ngraph TD\n  A --> B\n```",
+    };
+    testState.workspace.openDocuments = [testState.workspace.activeDocument];
+    render(<App />);
+    await waitFor(() => expect(mermaid.render).toHaveBeenCalledOnce());
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "현재 문서를 PDF로 내보내기",
+      }),
+    );
+    expect(native.printDocument).not.toHaveBeenCalled();
+
+    finishRender({ svg: "<svg></svg>" });
+    await waitFor(() => expect(native.printDocument).toHaveBeenCalledOnce());
   });
 
   it("shows PDF export failures in the inline error notice", async () => {

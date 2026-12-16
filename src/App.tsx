@@ -37,6 +37,7 @@ import { FileExplorerTree } from "@/components/FileExplorerTree";
 import { FolderTree } from "@/components/FolderTree";
 import { MarkdownEditor, restoreFocus } from "@/components/MarkdownEditor";
 import { MarkdownView } from "@/components/MarkdownView";
+import { whenMermaidDiagramsSettled } from "@/components/MermaidDiagram";
 import { MoveDialog } from "@/components/MoveDialog";
 import { NameDialog } from "@/components/NameDialog";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
@@ -1860,13 +1861,15 @@ function LibraryApp({
                     aria-label={messages.app.exportPdf}
                     className="icon-button current-document-export"
                     onClick={() => {
-                      void printDocument().catch((cause: unknown) => {
-                        setDocumentSourceError(
-                          cause instanceof Error
-                            ? cause.message
-                            : String(cause),
-                        );
-                      });
+                      void whenMermaidDiagramsSettled()
+                        .then(printDocument)
+                        .catch((cause: unknown) => {
+                          setDocumentSourceError(
+                            cause instanceof Error
+                              ? cause.message
+                              : String(cause),
+                          );
+                        });
                     }}
                     title={messages.app.exportPdf}
                     type="button"
@@ -2008,6 +2011,7 @@ function LibraryApp({
                     : null
                 }
                 findMatches={findOpen ? findMatches : undefined}
+                mermaidErrorText={messages.app.mermaidRenderError}
                 root={workspace.activeDocument.root}
                 showPath={aiMode}
                 updatedLabel={messages.app.documentUpdated}

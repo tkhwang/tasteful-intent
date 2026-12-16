@@ -10,6 +10,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import { MermaidDiagram } from "@/components/MermaidDiagram";
 import { mapRawMatchesToRenderedText } from "@/lib/markdownTextOffsets";
 import { readDocumentImage } from "@/lib/native";
 import { formatCompactRootPath, joinRootPath } from "@/lib/rootDisplay";
@@ -30,6 +31,7 @@ type MarkdownViewProps = {
   readonly documentPath: string;
   readonly findActiveIndex?: number | null;
   readonly findMatches?: readonly TextMatch[];
+  readonly mermaidErrorText?: string;
   readonly root: string;
   readonly showPath?: boolean;
   readonly updatedLabel?: string;
@@ -99,6 +101,23 @@ function srcSetCandidateUrls(srcSet: string): string[] {
 function hasOnlyRemoteCandidates(srcSet: unknown): boolean {
   if (typeof srcSet !== "string") return true;
   return srcSetCandidateUrls(srcSet).every((url) => !isLocalImageSource(url));
+}
+
+function nodeText(node: PositionedNode): string {
+  if (node.type === "text") return node.value ?? "";
+  return (node.children ?? []).map(nodeText).join("");
+}
+
+// A fenced ```mermaid block arrives as `pre > code.language-mermaid`. Read the
+// source from the hast text, since Find highlighting may have split it into
+// `mark` elements.
+function mermaidSource(pre: PositionedNode | undefined): string | null {
+  const code = pre?.children?.find((child) => child.type === "element");
+  if (code?.tagName !== "code") return null;
+  const className = code.properties?.className;
+  const classes = Array.isArray(className) ? className : [className];
+  if (!classes.includes("language-mermaid")) return null;
+  return nodeText(code);
 }
 
 const CLOBBER_PREFIX = "user-content-";
@@ -253,6 +272,7 @@ export function MarkdownView({
   documentPath,
   findActiveIndex = null,
   findMatches = NO_FIND_MATCHES,
+  mermaidErrorText = "This Mermaid diagram could not be rendered. Showing its source.",
   root,
   showPath = false,
   updatedLabel = "File updated",
@@ -323,6 +343,18 @@ export function MarkdownView({
       img: ({ node: _node, ...props }) => (
         <MarkdownImage {...props} documentPath={documentPath} root={root} />
       ),
+      pre: ({ node, ...props }) => {
+        const source = mermaidSource(node as PositionedNode | undefined);
+        return source === null ? (
+          <pre {...props} />
+        ) : (
+          <MermaidDiagram
+            errorText={mermaidErrorText}
+            fallback={<pre {...props} />}
+            source={source}
+          />
+        );
+      },
       source: ({ node: _node, ...props }) =>
         hasOnlyRemoteCandidates(props.srcSet) ? <source {...props} /> : null,
       table: ({ node: _node, ...props }) => (
@@ -331,7 +363,7 @@ export function MarkdownView({
         </div>
       ),
     }),
-    [documentPath, root],
+    [documentPath, mermaidErrorText, root],
   );
 
   return (
